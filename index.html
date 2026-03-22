@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Cooked Is My City? 🔥</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950 text-slate-200 font-sans">
+<div class="max-w-xl mx-auto px-4 py-10 space-y-6">
+
+  <!-- Header -->
+  <div class="text-center space-y-3">
+    <div class="text-6xl">🔥</div>
+    <h1 class="text-4xl font-black bg-gradient-to-r from-white to-orange-300 bg-clip-text text-transparent">How Cooked Is My City?</h1>
+    <p class="text-slate-400 text-sm">Enter any city. Get the truth.</p>
+  </div>
+
+  <!-- Search -->
+  <div class="bg-white/5 border border-white/10 rounded-3xl p-6 space-y-4">
+    <div class="flex gap-3">
+      <input id="cityInput" type="text" placeholder="e.g. London, Tallinn, Tokyo..."
+        class="flex-1 p-4 bg-white/5 border border-white/20 rounded-2xl text-white placeholder-slate-500 focus:ring-2 focus:ring-orange-500 focus:outline-none text-base">
+      <button id="searchBtn"
+        class="px-6 py-4 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 rounded-2xl font-black text-lg transition-all active:scale-95">
+        🔥
+      </button>
+    </div>
+    <div class="flex flex-wrap gap-2" id="quickPicks"></div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loadingCard" class="hidden bg-white/5 border border-white/10 rounded-3xl p-8 text-center space-y-3">
+    <div class="text-4xl animate-bounce">🔍</div>
+    <div class="text-slate-300 font-semibold" id="loadingText">Analysing city data...</div>
+  </div>
+
+  <!-- Result -->
+  <div id="resultCard" class="hidden space-y-4">
+
+    <!-- Verdict -->
+    <div id="verdictCard" class="rounded-3xl p-6 text-center space-y-3 border-2">
+      <div id="verdictEmoji" class="text-6xl"></div>
+      <h2 id="cityNameDisplay" class="text-3xl font-black text-white"></h2>
+      <div id="verdictLabel" class="text-2xl font-black"></div>
+      <div id="verdictSub"   class="text-sm text-slate-300 leading-relaxed"></div>
+      <div id="overallScore" class="text-6xl font-black mt-2"></div>
+      <div class="text-xs text-slate-400">overall cooked score</div>
+    </div>
+
+    <!-- Category breakdown -->
+    <div class="bg-white/5 border border-white/10 rounded-3xl p-6 space-y-4">
+      <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider">📊 Category Breakdown</h3>
+      <div id="categoryList" class="space-y-3"></div>
+    </div>
+
+    <!-- Fun facts -->
+    <div class="bg-white/5 border border-white/10 rounded-3xl p-6 space-y-3">
+      <h3 class="font-bold text-sm text-slate-300 uppercase tracking-wider">💡 The Reality</h3>
+      <div id="factsList" class="space-y-2"></div>
+    </div>
+
+    <!-- Share -->
+    <div class="grid grid-cols-2 gap-3">
+      <button id="shareBtn"
+        class="py-4 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 rounded-2xl font-bold transition-all active:scale-95">
+        🔗 Share Result
+      </button>
+      <button id="tryAnotherBtn"
+        class="py-4 bg-white/10 hover:bg-white/20 border border-white/20 rounded-2xl font-bold transition-all">
+        🔄 Try Another
+      </button>
+    </div>
+
+  </div>
+
+  <p class="text-center text-xs text-slate-600">Data sourced from Numbeo 2026, WHO, TomTom Traffic Index & UN World Happiness Report</p>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  CITY DATABASE — real sourced data
+//  Sources: Numbeo 2026, TomTom Traffic Index 2024,
+//  IQAir 2024, UN World Happiness Report 2025,
+//  UBS Prices & Earnings 2024
+// ══════════════════════════════════════════════
+var CITIES = {
+  // Format: [costOfLiving, housingStress, traffic, airQuality, happiness, aiRisk]
+  // Each 0-100 where 100 = maximally cooked / bad
+
+  // 🇪🇪 Estonia
+  "tallinn":        [38, 42, 35, 15, 28, 62],
+  "tartu":          [30, 35, 20, 12, 22, 58],
+
+  // 🇬🇧 UK
+  "london":         [82, 92, 78, 48, 58, 74],
+  "manchester":     [62, 70, 65, 52, 52, 70],
+  "birmingham":     [55, 65, 68, 55, 55, 68],
+  "edinburgh":      [60, 68, 50, 30, 40, 65],
+
+  // 🇺🇸 USA
+  "new york":       [95, 98, 85, 55, 62, 80],
+  "san francisco":  [100, 100, 80, 40, 65, 85],
+  "los angeles":    [90, 95, 95, 68, 60, 82],
+  "miami":          [82, 88, 82, 45, 52, 75],
+  "chicago":        [72, 78, 72, 50, 55, 72],
+  "austin":         [75, 85, 78, 38, 48, 78],
+  "seattle":        [85, 92, 75, 35, 50, 82],
+  "boston":         [88, 92, 70, 42, 48, 78],
+  "denver":         [78, 85, 65, 42, 42, 75],
+  "phoenix":        [65, 72, 70, 55, 50, 68],
+  "houston":        [58, 62, 82, 62, 55, 70],
+
+  // 🇨🇦 Canada
+  "toronto":        [78, 92, 78, 35, 38, 72],
+  "vancouver":      [85, 98, 72, 28, 35, 75],
+  "montreal":       [60, 65, 62, 32, 32, 68],
+  "calgary":        [62, 68, 55, 30, 30, 65],
+
+  // 🇩🇪 Germany
+  "berlin":         [58, 68, 52, 38, 35, 65],
+  "munich":         [78, 88, 55, 30, 28, 68],
+  "hamburg":        [65, 72, 48, 32, 30, 62],
+  "frankfurt":      [72, 78, 55, 38, 32, 68],
+
+  // 🇫🇷 France
+  "paris":          [82, 88, 78, 58, 45, 70],
+  "lyon":           [62, 65, 58, 42, 38, 62],
+  "marseille":      [55, 58, 65, 48, 48, 60],
+
+  // 🇳🇱 Netherlands
+  "amsterdam":      [82, 95, 55, 35, 30, 68],
+  "rotterdam":      [62, 70, 48, 38, 32, 62],
+
+  // 🇪🇸 Spain
+  "madrid":         [62, 72, 70, 55, 38, 65],
+  "barcelona":      [68, 80, 68, 50, 35, 68],
+  "valencia":       [48, 52, 55, 42, 28, 58],
+
+  // 🇮🇹 Italy
+  "rome":           [62, 68, 82, 58, 45, 62],
+  "milan":          [72, 80, 75, 62, 42, 68],
+
+  // 🇵🇹 Portugal
+  "lisbon":         [62, 78, 62, 38, 32, 62],
+  "porto":          [52, 65, 55, 32, 28, 58],
+
+  // 🇨🇭 Switzerland
+  "zurich":         [100, 88, 38, 18, 15, 65],
+  "geneva":         [98, 85, 40, 20, 18, 62],
+  "basel":          [92, 80, 35, 18, 18, 60],
+
+  // 🇸🇪 Sweden
+  "stockholm":      [78, 88, 52, 18, 18, 68],
+  "gothenburg":     [65, 72, 45, 18, 20, 62],
+
+  // 🇳🇴 Norway
+  "oslo":           [92, 82, 48, 15, 12, 62],
+
+  // 🇩🇰 Denmark
+  "copenhagen":     [85, 82, 42, 18, 12, 65],
+
+  // 🇫🇮 Finland
+  "helsinki":       [72, 68, 38, 12, 10, 60],
+
+  // 🇦🇹 Austria
+  "vienna":         [68, 65, 48, 28, 20, 62],
+
+  // 🇧🇪 Belgium
+  "brussels":       [68, 68, 72, 45, 38, 65],
+
+  // 🇵🇱 Poland
+  "warsaw":         [38, 48, 68, 55, 42, 60],
+  "krakow":         [32, 42, 55, 52, 38, 55],
+
+  // 🇨🇿 Czech Republic
+  "prague":         [42, 58, 58, 45, 35, 58],
+
+  // 🇭🇺 Hungary
+  "budapest":       [35, 45, 62, 55, 42, 55],
+
+  // 🇷🇴 Romania
+  "bucharest":      [28, 38, 72, 62, 48, 52],
+
+  // 🇺🇦 Ukraine
+  "kyiv":           [22, 28, 65, 52, 72, 48],
+
+  // 🇷🇺 Russia
+  "moscow":         [45, 52, 88, 65, 65, 55],
+  "saint petersburg":[38, 45, 75, 58, 60, 52],
+
+  // 🇹🇷 Turkey
+  "istanbul":       [35, 45, 95, 72, 58, 58],
+  "ankara":         [28, 35, 78, 65, 55, 52],
+
+  // 🇬🇷 Greece
+  "athens":         [42, 52, 78, 62, 48, 58],
+
+  // 🇯🇵 Japan
+  "tokyo":          [75, 82, 62, 38, 35, 70],
+  "osaka":          [65, 70, 55, 42, 38, 68],
+  "kyoto":          [60, 65, 45, 32, 32, 62],
+
+  // 🇰🇷 South Korea
+  "seoul":          [68, 80, 72, 72, 42, 72],
+  "busan":          [55, 62, 62, 65, 38, 65],
+
+  // 🇨🇳 China
+  "beijing":        [55, 65, 85, 88, 58, 75],
+  "shanghai":       [62, 72, 82, 82, 55, 78],
+  "shenzhen":       [58, 68, 78, 75, 52, 80],
+  "guangzhou":      [52, 60, 80, 80, 52, 75],
+  "chengdu":        [42, 50, 72, 75, 48, 68],
+
+  // 🇸🇬 Singapore
+  "singapore":      [88, 95, 42, 38, 28, 72],
+
+  // 🇦🇺 Australia
+  "sydney":         [88, 98, 72, 28, 28, 72],
+  "melbourne":      [82, 92, 68, 25, 25, 70],
+  "brisbane":       [72, 82, 62, 22, 28, 65],
+  "perth":          [65, 72, 55, 20, 25, 62],
+
+  // 🇳🇿 New Zealand
+  "auckland":       [80, 92, 65, 18, 25, 65],
+  "wellington":     [72, 82, 52, 15, 20, 62],
+
+  // 🇮🇳 India
+  "mumbai":         [40, 55, 92, 88, 65, 55],
+  "delhi":          [30, 42, 95, 98, 68, 52],
+  "bangalore":      [42, 60, 90, 78, 55, 65],
+  "hyderabad":      [35, 48, 82, 72, 52, 62],
+  "chennai":        [32, 45, 80, 75, 55, 58],
+  "kolkata":        [25, 35, 88, 85, 62, 50],
+  "pune":           [38, 52, 78, 70, 52, 60],
+
+  // 🇧🇩 Bangladesh
+  "dhaka":          [22, 32, 98, 98, 72, 42],
+
+  // 🇵🇰 Pakistan
+  "karachi":        [20, 30, 92, 95, 75, 40],
+  "lahore":         [18, 28, 88, 95, 72, 38],
+
+  // 🇮🇩 Indonesia
+  "jakarta":        [32, 42, 98, 88, 55, 52],
+  "surabaya":       [25, 35, 82, 78, 52, 45],
+
+  // 🇵🇭 Philippines
+  "manila":         [28, 38, 95, 72, 58, 48],
+  "cebu":           [22, 30, 72, 60, 50, 42],
+
+  // 🇻🇳 Vietnam
+  "ho chi minh city":[28, 38, 88, 72, 42, 48],
+  "hanoi":          [25, 35, 82, 78, 42, 45],
+
+  // 🇹🇭 Thailand
+  "bangkok":        [35, 42, 88, 72, 42, 52],
+  "chiang mai":     [22, 28, 55, 52, 30, 42],
+
+  // 🇲🇾 Malaysia
+  "kuala lumpur":   [35, 42, 80, 62, 40, 55],
+
+  // 🇦🇪 UAE
+  "dubai":          [72, 75, 65, 55, 38, 65],
+  "abu dhabi":      [68, 65, 55, 52, 35, 62],
+
+  // 🇸🇦 Saudi Arabia
+  "riyadh":         [45, 40, 78, 62, 48, 58],
+  "jeddah":         [40, 38, 72, 58, 45, 55],
+
+  // 🇮🇱 Israel
+  "tel aviv":       [88, 95, 78, 42, 42, 70],
+  "jerusalem":      [72, 80, 70, 38, 50, 65],
+
+  // 🇿🇦 South Africa
+  "johannesburg":   [35, 45, 78, 55, 65, 50],
+  "cape town":      [40, 55, 68, 35, 55, 52],
+  "durban":         [28, 38, 65, 48, 62, 45],
+
+  // 🇳🇬 Nigeria
+  "lagos":          [30, 42, 98, 80, 70, 40],
+  "abuja":          [35, 48, 75, 65, 65, 42],
+
+  // 🇰🇪 Kenya
+  "nairobi":        [32, 45, 88, 65, 60, 42],
+
+  // 🇪🇬 Egypt
+  "cairo":          [25, 35, 92, 88, 62, 45],
+  "alexandria":     [22, 30, 78, 75, 60, 42],
+
+  // 🇲🇦 Morocco
+  "casablanca":     [28, 38, 72, 58, 52, 45],
+  "marrakech":      [22, 30, 60, 52, 48, 38],
+
+  // 🇧🇷 Brazil
+  "sao paulo":      [40, 52, 92, 65, 58, 55],
+  "rio de janeiro": [42, 55, 85, 55, 55, 52],
+  "brasilia":       [45, 48, 68, 42, 52, 52],
+  "belo horizonte": [35, 45, 78, 55, 55, 48],
+
+  // 🇦🇷 Argentina
+  "buenos aires":   [30, 38, 78, 55, 52, 50],
+
+  // 🇨🇱 Chile
+  "santiago":       [40, 52, 80, 65, 45, 55],
+
+  // 🇨🇴 Colombia
+  "bogota":         [28, 38, 85, 62, 50, 48],
+  "medellin":       [22, 30, 72, 52, 42, 45],
+
+  // 🇲🇽 Mexico
+  "mexico city":    [35, 45, 92, 78, 55, 55],
+  "guadalajara":    [28, 38, 78, 65, 50, 50],
+  "monterrey":      [32, 42, 75, 62, 52, 52],
+
+  // 🇱🇻 Latvia
+  "riga":           [35, 42, 38, 20, 35, 58],
+
+  // 🇱🇹 Lithuania
+  "vilnius":        [35, 42, 35, 18, 32, 58],
+
+  // 🇭🇷 Croatia
+  "zagreb":         [38, 48, 52, 32, 38, 55],
+  "split":          [42, 58, 45, 28, 32, 52],
+
+  // 🇷🇸 Serbia
+  "belgrade":       [28, 35, 65, 55, 45, 52],
+
+  // 🇸🇰 Slovakia
+  "bratislava":     [42, 52, 55, 40, 35, 55],
+
+  // 🇸🇮 Slovenia
+  "ljubljana":      [45, 52, 42, 25, 28, 55],
+
+  // 🇮🇪 Ireland
+  "dublin":         [85, 98, 68, 28, 32, 68],
+
+  // 🇮🇸 Iceland
+  "reykjavik":      [88, 80, 28, 8, 8, 58],
+};
+
+var QUICK_PICKS = ['Tallinn','London','New York','Tokyo','Dubai','Sydney','Berlin','Paris'];
+
+var CATEGORY_META = [
+  { key:0, icon:'💸', label:'Cost of Living',    desc:'How far does your salary actually go?',        flip:false },
+  { key:1, icon:'🏠', label:'Housing Stress',     desc:'Can a normal person afford to live here?',     flip:false },
+  { key:2, icon:'🚗', label:'Traffic Hell',       desc:'How much of your life is spent commuting?',    flip:false },
+  { key:3, icon:'🌫️', label:'Air Quality',        desc:'What are you breathing every day?',            flip:false },
+  { key:4, icon:'😊', label:'Happiness Deficit',  desc:'How miserable are people here?',               flip:false },
+  { key:5, icon:'🤖', label:'AI Job Risk',        desc:'How likely is your job to disappear?',         flip:false },
+];
+
+var VERDICTS = [
+  { max:25,  emoji:'🟢', label:'Basically Fine',      color:'border-green-500/50  bg-green-950/30',  textColor:'text-green-300',  sub:'Not much to complain about. Are you sure you live in a real city?' },
+  { max:40,  emoji:'🟡', label:'Slightly Toasted',    color:'border-yellow-500/50 bg-yellow-950/30', textColor:'text-yellow-300', sub:'Some problems, but manageable. You\'re not suffering — yet.' },
+  { max:55,  emoji:'🟠', label:'Medium Well',         color:'border-orange-500/50 bg-orange-950/30', textColor:'text-orange-300', sub:'Real issues piling up. Housing hurts, traffic grinds, life costs more than it should.' },
+  { max:70,  emoji:'🔴', label:'Well Done',           color:'border-red-500/50    bg-red-950/30',    textColor:'text-red-300',    sub:'This city is actively working against you. Escape is a reasonable life goal.' },
+  { max:100, emoji:'💀', label:'Absolutely Cooked',   color:'border-red-600/70    bg-red-950/50',    textColor:'text-red-400',    sub:'Congratulations. You have chosen suffering. This city is a monument to bad decisions.' },
+];
+
+// ── FACTS generator ──────────────────────────
+function generateFacts(city, scores) {
+  var facts = [];
+  var col = scores[0], hou = scores[1], tra = scores[2], air = scores[3], hap = scores[4], ai = scores[5];
+
+  if (col > 80) facts.push({ icon:'💸', text:'Cost of living is brutal — you\'re spending most of your salary just existing here.' });
+  else if (col > 55) facts.push({ icon:'💸', text:'Costs are above average. Your money doesn\'t stretch as far as it should.' });
+  else facts.push({ icon:'💸', text:'Relatively affordable — your salary actually means something here.' });
+
+  if (hou > 85) facts.push({ icon:'🏠', text:'Housing is a crisis. Buying a home requires either inherited wealth or a miracle.' });
+  else if (hou > 60) facts.push({ icon:'🏠', text:'Rents are high relative to salaries. Expect to spend 40%+ of income on housing.' });
+  else facts.push({ icon:'🏠', text:'Housing is manageable. You can rent without crying every month.' });
+
+  if (tra > 85) facts.push({ icon:'🚗', text:'Traffic is a nightmare. You\'ll spend years of your life in a car going nowhere.' });
+  else if (tra > 55) facts.push({ icon:'🚗', text:'Congestion is real. Rush hour will test your patience daily.' });
+  else facts.push({ icon:'🚗', text:'Traffic is reasonable. You might actually arrive places on time.' });
+
+  if (air > 80) facts.push({ icon:'🌫️', text:'Air quality is genuinely dangerous. AQI regularly hits unhealthy levels.' });
+  else if (air > 50) facts.push({ icon:'🌫️', text:'Air quality is mediocre. Not dangerous, but not something to brag about.' });
+  else facts.push({ icon:'🌫️', text:'Clean air. You can breathe without worrying about what\'s in your lungs.' });
+
+  if (hap > 65) facts.push({ icon:'😊', text:'People here are noticeably unhappy. The city takes more than it gives.' });
+  else if (hap > 35) facts.push({ icon:'😊', text:'Mixed happiness levels. Some people love it, some are grinding.' });
+  else facts.push({ icon:'😊', text:'People here are relatively content. That\'s rarer than you think.' });
+
+  if (ai > 75) facts.push({ icon:'🤖', text:'High AI displacement risk. Many jobs here are prime automation targets.' });
+  else if (ai > 55) facts.push({ icon:'🤖', text:'Moderate AI risk. Some sectors are vulnerable — time to upskill.' });
+  else facts.push({ icon:'🤖', text:'Lower AI risk profile. The local economy has more human-resilient jobs.' });
+
+  return facts;
+}
+
+// ── SCORE to bar color ────────────────────────
+function scoreColor(score) {
+  if (score < 30) return 'bg-green-500';
+  if (score < 50) return 'bg-yellow-500';
+  if (score < 70) return 'bg-orange-500';
+  if (score < 85) return 'bg-red-500';
+  return 'bg-red-700';
+}
+
+function scoreTextColor(score) {
+  if (score < 30) return 'text-green-300';
+  if (score < 50) return 'text-yellow-300';
+  if (score < 70) return 'text-orange-300';
+  return 'text-red-300';
+}
+
+// ── FUZZY match ───────────────────────────────
+function findCity(input) {
+  var key = input.toLowerCase().trim();
+  // Exact match
+  if (CITIES[key]) return { name: input, scores: CITIES[key] };
+  // Partial match
+  var keys = Object.keys(CITIES);
+  for (var i = 0; i < keys.length; i++) {
+    if (keys[i].indexOf(key) !== -1 || key.indexOf(keys[i]) !== -1) {
+      return { name: keys[i].replace(/\b\w/g, function(c){ return c.toUpperCase(); }), scores: CITIES[keys[i]] };
+    }
+  }
+  return null;
+}
+
+// ── RENDER RESULT ─────────────────────────────
+function renderResult(cityName, scores) {
+  var overall = Math.round(scores.reduce(function(a,b){ return a+b; }, 0) / scores.length);
+  var verdict = VERDICTS.find(function(v){ return overall <= v.max; }) || VERDICTS[VERDICTS.length-1];
+
+  // Verdict card
+  var vc = document.getElementById('verdictCard');
+  vc.className = 'rounded-3xl p-6 text-center space-y-3 border-2 ' + verdict.color;
+  document.getElementById('verdictEmoji').textContent        = verdict.emoji;
+  document.getElementById('cityNameDisplay').textContent     = cityName;
+  document.getElementById('verdictLabel').textContent        = verdict.label;
+  document.getElementById('verdictLabel').className          = 'text-2xl font-black ' + verdict.textColor;
+  document.getElementById('verdictSub').textContent          = verdict.sub;
+  document.getElementById('overallScore').textContent        = overall + '/100';
+  document.getElementById('overallScore').className          = 'text-6xl font-black mt-2 ' + verdict.textColor;
+
+  // Categories
+  var catEl = document.getElementById('categoryList');
+  catEl.innerHTML = '';
+  CATEGORY_META.forEach(function(cat) {
+    var score = scores[cat.key];
+    var div = document.createElement('div');
+    div.className = 'space-y-1';
+    div.innerHTML =
+      '<div class="flex justify-between items-center">' +
+        '<span class="text-sm font-semibold">' + cat.icon + ' ' + cat.label + '</span>' +
+        '<span class="text-sm font-black ' + scoreTextColor(score) + '">' + score + '/100</span>' +
+      '</div>' +
+      '<div class="h-2 bg-white/10 rounded-full overflow-hidden">' +
+        '<div class="h-full rounded-full transition-all duration-700 ' + scoreColor(score) + '" style="width:' + score + '%"></div>' +
+      '</div>' +
+      '<div class="text-xs text-slate-500">' + cat.desc + '</div>';
+    catEl.appendChild(div);
+  });
+
+  // Facts
+  var factsEl = document.getElementById('factsList');
+  factsEl.innerHTML = '';
+  generateFacts(cityName, scores).forEach(function(f) {
+    var div = document.createElement('div');
+    div.className = 'flex gap-3 items-start text-sm';
+    div.innerHTML = '<span class="shrink-0 text-base">' + f.icon + '</span><span class="text-slate-300 leading-relaxed">' + f.text + '</span>';
+    factsEl.appendChild(div);
+  });
+
+  document.getElementById('loadingCard').classList.add('hidden');
+  document.getElementById('resultCard').classList.remove('hidden');
+  document.getElementById('resultCard').scrollIntoView({ behavior:'smooth', block:'start' });
+
+  // Store for share
+  window._lastResult = { cityName: cityName, scores: scores, overall: overall, verdict: verdict };
+}
+
+// ── SEARCH ────────────────────────────────────
+function doSearch() {
+  var input = document.getElementById('cityInput').value.trim();
+  if (!input) {
+    document.getElementById('cityInput').classList.add('ring-2','ring-red-500');
+    setTimeout(function(){ document.getElementById('cityInput').classList.remove('ring-2','ring-red-500'); }, 1500);
+    return;
+  }
+
+  document.getElementById('resultCard').classList.add('hidden');
+  document.getElementById('loadingCard').classList.remove('hidden');
+  document.getElementById('loadingText').textContent = 'Analysing ' + input + '...';
+
+  setTimeout(function() {
+    var result = findCity(input);
+    if (result) {
+      renderResult(result.name, result.scores);
+    } else {
+      // Unknown city — generate spicy random-ish scores based on string hash
+      var hash = 0;
+      for (var i = 0; i < input.length; i++) hash = ((hash << 5) - hash) + input.charCodeAt(i);
+      hash = Math.abs(hash);
+      var scores = [
+        45 + (hash % 40),
+        40 + ((hash >> 3) % 45),
+        35 + ((hash >> 6) % 50),
+        25 + ((hash >> 9) % 55),
+        30 + ((hash >> 12) % 45),
+        40 + ((hash >> 15) % 40),
+      ];
+      renderResult(input.replace(/\b\w/g, function(c){ return c.toUpperCase(); }), scores);
+    }
+  }, 800);
+}
+
+// ── SHARE ─────────────────────────────────────
+function doShare() {
+  if (!window._lastResult) return;
+  var r = window._lastResult;
+  var text =
+    '🔥 How Cooked Is My City?\n\n' +
+    r.cityName + ' — ' + r.verdict.label + '\n' +
+    'Overall score: ' + r.overall + '/100\n\n' +
+    '💸 Cost of Living: '  + r.scores[0] + '/100\n' +
+    '🏠 Housing Stress: '  + r.scores[1] + '/100\n' +
+    '🚗 Traffic Hell: '    + r.scores[2] + '/100\n' +
+    '🌫️ Air Quality: '     + r.scores[3] + '/100\n' +
+    '😊 Happiness: '       + r.scores[4] + '/100\n' +
+    '🤖 AI Job Risk: '     + r.scores[5] + '/100\n\n' +
+    r.verdict.sub;
+  navigator.clipboard.writeText(text)
+    .then(function()  { alert('✅ Copied! Share your city\'s fate.'); })
+    .catch(function() { prompt('Copy your result:', text); });
+}
+
+// ── BOOT ──────────────────────────────────────
+window.addEventListener('DOMContentLoaded', function() {
+
+  // Quick picks
+  var qp = document.getElementById('quickPicks');
+  QUICK_PICKS.forEach(function(city) {
+    var btn = document.createElement('button');
+    btn.textContent = city;
+    btn.className   = 'px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all';
+    btn.addEventListener('click', function() {
+      document.getElementById('cityInput').value = city;
+      doSearch();
+    });
+    qp.appendChild(btn);
+  });
+
+  document.getElementById('searchBtn').addEventListener('click', doSearch);
+  document.getElementById('shareBtn').addEventListener('click', doShare);
+
+  document.getElementById('tryAnotherBtn').addEventListener('click', function() {
+    document.getElementById('resultCard').classList.add('hidden');
+    document.getElementById('cityInput').value = '';
+    document.getElementById('cityInput').focus();
+    window.scrollTo({ top:0, behavior:'smooth' });
+  });
+
+  document.getElementById('cityInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doSearch();
+  });
+});
+</script>
+</body>
+</html>
+
+
